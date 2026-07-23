@@ -1,0 +1,30 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: trade-risk-backend
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/traderisk
+    username: traderisk_user
+    password: traderisk_pass
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      # 'update' is fine for learning; in real projects you'd use Flyway/Liquibase migrations instead
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    org.hibernate.SQL: debug
