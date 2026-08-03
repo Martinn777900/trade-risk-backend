@@ -6,11 +6,13 @@ import com.tradebank.traderisk.entity.Counterparty;
 import com.tradebank.traderisk.entity.Instrument;
 import com.tradebank.traderisk.entity.Trade;
 import com.tradebank.traderisk.exception.ResourceNotFoundException;
+import com.tradebank.traderisk.exception.RiskLimitExceededException;
 import com.tradebank.traderisk.repository.TradeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Service
@@ -34,11 +36,19 @@ public class TradeService {
 
     @Transactional
     public TradeResponse create(TradeRequest request) {
-        // Reuse the other services to look up the real entities behind the given IDs.
-        // If either doesn't exist, findEntityOrThrow throws ResourceNotFoundException,
-        // and our GlobalExceptionHandler turns that into a clean 404 automatically.
         Counterparty counterparty = counterpartyService.findEntityOrThrow(request.getCounterpartyId());
         Instrument instrument = instrumentService.findEntityOrThrow(request.getInstrumentId());
+
+        BigDecimal newTradeNotional = request.getQuantity().multiply(request.getPrice());
+        BigDecimal currentExposure = calculateCurrentExposure(counterparty.getId());
+        BigDecimal projectedExposure = currentExposure.add(newTradeNotional);
+
+        if (projectedExposure.compareTo(counterparty.getRiskLimit()) > 0) {
+            throw new RiskLimitExceededException(
+                    "Booking this trade would breach " + counterparty.getName() + "'s risk limit: "
+                            + "current exposure " + currentExposure + " + new trade " + newTradeNotional
+                            + " = " + projectedExposure + ", limit is " + counterparty.getRiskLimit());
+        }
 
         Trade trade = Trade.builder()
                 .counterparty(counterparty)
@@ -50,6 +60,13 @@ public class TradeService {
                 .build();
 
         return toResponse(tradeRepository.save(trade));
+    }
+
+    // Package-private so PositionService can reuse this same calculation.
+    BigDecimal calculateCurrentExposure(Long counterpartyId) {
+        return tradeRepository.findByCounterpartyId(counterpartyId).stream()
+                .map(t -> t.getQuantity().multiply(t.getPrice()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private Trade findEntityOrThrow(Long id) {

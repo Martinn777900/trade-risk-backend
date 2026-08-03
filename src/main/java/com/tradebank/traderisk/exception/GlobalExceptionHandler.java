@@ -40,6 +40,10 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleGeneric(Exception ex) {
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred", null);
     }
+    @ExceptionHandler(RiskLimitExceededException.class)
+    public ResponseEntity<ApiError> handleRiskLimitExceeded(RiskLimitExceededException ex) {
+        return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage(), null);
+    }
 
     private ResponseEntity<ApiError> buildResponse(HttpStatus status, String message, List<String> details) {
         ApiError error = ApiError.builder()
