@@ -39,6 +39,7 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/positions/**").hasRole("RISK_MANAGER")
                         .requestMatchers("/api/trades/**").hasAnyRole("TRADER", "RISK_MANAGER")
+                        .requestMatchers("/api/market-data/**").hasAnyRole("TRADER", "RISK_MANAGER")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);

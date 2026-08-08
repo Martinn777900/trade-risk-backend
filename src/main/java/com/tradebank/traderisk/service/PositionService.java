@@ -20,7 +20,8 @@ public class PositionService {
     public PositionResponse getPosition(Long counterpartyId) {
         Counterparty counterparty = counterpartyService.findEntityOrThrow(counterpartyId);
         BigDecimal currentExposure = tradeService.calculateCurrentExposure(counterpartyId);
-
+        BigDecimal marketValue = tradeService.calculateMarketValue(counterpartyId);
+        BigDecimal unrealizedPnl = marketValue.subtract(currentExposure);
         BigDecimal utilization = counterparty.getRiskLimit().compareTo(BigDecimal.ZERO) == 0
                 ? BigDecimal.ZERO
                 : currentExposure
@@ -33,6 +34,11 @@ public class PositionService {
                 .currentExposure(currentExposure)
                 .riskLimit(counterparty.getRiskLimit())
                 .utilizationPercentage(utilization)
+                .marketValue(marketValue)
+                .unrealizedPnl(unrealizedPnl)
                 .build();
+
+
+
     }
 }

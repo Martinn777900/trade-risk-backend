@@ -16,5 +16,7 @@ public class PositionResponse {
     private String counterpartyName;
     private BigDecimal currentExposure;
     private BigDecimal riskLimit;
-    private BigDecimal utilizationPercentage; // how much of the limit is being used, e.g. 42.50 means 42.5%
+    private BigDecimal utilizationPercentage;
+    private BigDecimal marketValue;
+    private BigDecimal unrealizedPnl;// how much of the limit is being used, e.g. 42.50 means 42.5%
 }

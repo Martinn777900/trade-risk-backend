@@ -11,7 +11,7 @@ import com.tradebank.traderisk.repository.TradeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import org.springframework.data.redis.core.StringRedisTemplate;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -23,7 +23,7 @@ public class TradeService {
     private final TradeRepository tradeRepository;
     private final CounterpartyService counterpartyService;
     private final InstrumentService instrumentService;
-
+    private final StringRedisTemplate redisTemplate;
     public List<TradeResponse> getAll() {
         return tradeRepository.findAll().stream()
                 .map(this::toResponse)
@@ -66,6 +66,17 @@ public class TradeService {
     BigDecimal calculateCurrentExposure(Long counterpartyId) {
         return tradeRepository.findByCounterpartyId(counterpartyId).stream()
                 .map(t -> t.getQuantity().multiply(t.getPrice()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+    // Uses the LIVE cached price from Redis where available, falling back to the
+// trade's original booked price if no live price has been published yet.
+    BigDecimal calculateMarketValue(Long counterpartyId) {
+        return tradeRepository.findByCounterpartyId(counterpartyId).stream()
+                .map(t -> {
+                    String cachedPrice = redisTemplate.opsForValue().get("price:" + t.getInstrument().getSymbol());
+                    BigDecimal currentPrice = cachedPrice != null ? new BigDecimal(cachedPrice) : t.getPrice();
+                    return t.getQuantity().multiply(currentPrice);
+                })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
