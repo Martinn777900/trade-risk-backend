@@ -1,86 +1,89 @@
 # Trade & Risk Management Backend
 
-A Java/Spring Boot backend that simulates a simplified capital-markets trade
-booking and risk system — the kind of domain used by platforms like Murex's
-MX.3 (trade lifecycle, counterparty risk, real-time positions).
+![CI](https://github.com/Martinn777900/trade-risk-backend/actions/workflows/ci.yml/badge.svg)
 
-**Status: Phase 1 of 6** — project skeleton + one full vertical slice
-(Counterparty CRUD) wired end-to-end: Controller → Service → Repository → DB,
-with validation, centralized error handling, and unit tests.
+A Java/Spring Boot backend that simulates capital-markets trade booking and
+risk management: counterparties, instruments, trades, counterparty exposure
+limits, and live positions. The domain is inspired by trading platforms such
+as Murex MX.3.
 
-## Roadmap
+**Status:** Complete (6/6 phases)
 
-- [x] **Phase 1** — Project setup, Counterparty CRUD
-- [ ] **Phase 2** — Trade & Instrument domain, trade booking API
-- [ ] **Phase 3** — Position calculation engine + risk limit checks
-- [ ] **Phase 4** — Security (Spring Security + JWT, roles: TRADER / RISK_MANAGER)
-- [ ] **Phase 5** — Kafka market data feed + Redis price cache, live position revaluation
-- [ ] **Phase 6** — Integration tests (Testcontainers), CI pipeline, deployment
+## Features
+- Trade booking with counterparty exposure limits: trades that would breach a limit are rejected before they reach the database
+- Market data feed: price updates published to Kafka, latest prices cached in Redis
+- Live position revaluation from incoming prices
+- Stateless JWT authentication with roles (TRADER / RISK_MANAGER), built on Spring Security
+- Automated tests: unit tests (JUnit 5, Mockito) and an integration test using Testcontainers
+- CI with GitHub Actions: builds and tests on every push
+
+## Architecture
+```mermaid
+flowchart LR
+  Client --> API[Spring Boot REST API]
+  API --> DB[(PostgreSQL)]
+  API -- publish prices --> Kafka
+  Kafka -- consume --> API
+  API <--> Redis[(Redis price cache)]
+```
 
 ## Tech Stack
+Java 17, Spring Boot 3, Spring Web, Spring Data JPA, Spring Security (JWT),
+PostgreSQL, Apache Kafka, Redis, Docker Compose, JUnit 5, Mockito,
+Testcontainers, GitHub Actions, springdoc-openapi (Swagger UI), Lombok
 
-- Java 17, Spring Boot 3
-- Spring Web, Spring Data JPA, Spring Validation
-- PostgreSQL (via Docker)
-- Lombok
-- springdoc-openapi (Swagger UI)
-- JUnit 5 + Mockito
+## API overview
+| Area | Endpoints |
+|---|---|
+| Auth | `POST /api/auth/register`, `POST /api/auth/login` |
+| Instruments | `GET/POST /api/instruments`, `GET /api/instruments/{id}` |
+| Counterparties | CRUD on `/api/counterparties` |
+| Trades | `GET/POST /api/trades`, `GET /api/trades/{id}` |
+| Positions | `GET /api/positions/{counterpartyId}` (exposure and risk limit utilization) |
+| Market data | `POST /api/market-data/prices`, `GET /api/market-data/prices/{symbol}` |
+
+All endpoints except `/api/auth/**` require a JWT.
 
 ## Prerequisites
-
-- Java 17+ (`java -version`)
-- Maven 3.9+ (`mvn -version`) — or just use your IDE (IntelliJ has Maven built in)
-- Docker + Docker Compose
+- Java 17+
+- Maven 3.9+
+- Docker + Docker Compose (running)
 
 ## Running locally
-
-1. Start the database:
-   ```bash
-   docker compose up -d
-   ```
-
-2. Run the application:
-   ```bash
-   mvn spring-boot:run
-   ```
-
-3. The API is now available at `http://localhost:8080`
-   Swagger UI: `http://localhost:8080/swagger-ui.html`
-
-## Running tests
-
 ```bash
-mvn test
+# 1. Start PostgreSQL, Kafka and Redis
+docker compose up -d
+
+# 2. Build and run the tests
+mvn clean verify
+
+# 3. Start the application
+java -jar target/trade-risk-backend-0.1.0.jar
 ```
+Swagger UI: http://localhost:8080/swagger-ui/index.html
 
-## Example requests
+## Configuration
+The JWT signing key is read from the `JWT_SECRET` environment variable. A
+development default is used when it is not set, so the project runs out of the
+box. For any real deployment, set `JWT_SECRET` to a long random value.
 
-Create a counterparty:
+## Trying the API
 ```bash
-curl -X POST http://localhost:8080/api/counterparties \
+# Register (returns a JWT)
+curl -X POST http://localhost:8080/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"name":"Emirates NBD","countryCode":"AE","riskLimit":1000000.00}'
+  -d '{"username":"demo","password":"Test1234!","role":"TRADER"}'
+
+# Use the token on a protected endpoint
+curl -H "Authorization: Bearer <token>" http://localhost:8080/api/instruments
 ```
+Calling a protected endpoint without a token returns `403`.
 
-List counterparties:
-```bash
-curl http://localhost:8080/api/counterparties
-```
+## Tests
+3 unit tests and 1 integration test (Testcontainers starts a real database).
+Docker must be running for the integration test.
 
-## Project structure
-
-```
-src/main/java/com/tradebank/traderisk/
-  entity/        JPA entities (DB tables)
-  repository/    Spring Data repositories
-  dto/           Request/response objects (never expose entities directly)
-  service/       Business logic
-  controller/    REST endpoints (thin — delegate to services)
-  exception/     Custom exceptions + centralized error handling
-```
-
-## Why this project
-
-This project is built to demonstrate the kind of backend engineering used in
-capital-markets software (trade booking, counterparty risk, position
-management) — directly relevant to fintech employers such as Murex.
+## Design decisions
+- **Risk checks before persistence:** a trade that would breach a counterparty's exposure limit is rejected before it is saved, so the database never holds an invalid state.
+- **Kafka for the price feed, Redis for the latest prices:** Kafka decouples publishing from consuming, and Redis gives fast reads of the latest price per symbol.
+- **Stateless JWT:** no server-side sessions, so the API is easy to scale.
